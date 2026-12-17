@@ -19,7 +19,11 @@ export function normalizeDomain(input) {
 export async function scan(domain, opts = {}, progress = () => {}) {
   const origin0 = `${opts.scheme || 'https'}://${domain}${opts.port ? ':' + opts.port : ''}`;
   const proxy = await startProxy(opts.resolve);
-  const browser = await chromium.launch({ proxy: { server: proxy.url, bypass: '<-loopback>' } });
+  // BROWSER_CHANNEL=chrome uses the installed Google Chrome, for machines Playwright's own Chromium does not support.
+  const browser = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || undefined,
+    proxy: { server: proxy.url, bypass: '<-loopback>' },
+  });
   const deadline = setTimeout(() => browser.close(), opts.timeoutMs || 240_000);
   try {
     const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
