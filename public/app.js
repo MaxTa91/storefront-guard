@@ -8,6 +8,8 @@ function el(tag, attrs = {}, ...kids) {
 }
 const LABEL = { high: 'High risk', check: 'Check this', ok: 'Looks fine', slow: 'Slow', unknown: 'Not checked', incomplete: 'Scan incomplete' };
 const tag = s => el('span', { class: `tag ${s}` }, LABEL[s]);
+// A rating always shows why, so it is not read as a speed score.
+const result = (s, why) => el('div', {}, tag(s), why ? el('div', { class: 'why' }, why) : null);
 const secs = ms => ms == null ? '—' : (ms / 1000).toFixed(1) + ' s';
 const NAMES = { home: 'Home', collection: 'Collection', product: 'Product', landing: 'Landing page', blog_post: 'Blog post', add_to_cart: 'Add to cart', cart: 'Cart page', checkout: 'Checkout', buy_now: 'Buy now' };
 const card = (title, ...kids) => el('section', { class: 'card' }, el('h2', {}, title), ...kids);
@@ -23,10 +25,11 @@ function render(r) {
   }[r.verdict];
   $('#result').replaceChildren(
     card(r.domain, el('div', {}, tag(r.verdict)), el('p', {}, summary), el('div', { class: 'muted' }, `Scanned ${new Date(r.scannedAt).toLocaleString()} · mobile visit · times are from our server`)),
-    card('Purchase flow', r.steps.length ? table(['Step', 'Time', 'Redirect', 'Result'],
-      r.steps.map(s => [NAMES[s.step], secs(s.ms), s.redirectedTo || (s.status === 'blocked' ? 'Could not test' : 'Stayed on your store'), tag(s.severity)])) : el('div', {}, 'No product in stock was found, so the flow was not tested.')),
-    card('Pages checked', table(['Page', 'Address', 'Load time', 'Result'],
-      r.pages.map(p => [NAMES[p.type], p.url ? new URL(p.url).pathname : 'Not in your sitemap', secs(p.loadMs), tag(p.severity)]))),
+    card('Purchase flow', r.steps.length ? table(['Step', 'Time', 'Result'],
+      r.steps.map(s => [NAMES[s.step], secs(s.ms), result(s.severity, s.reason)])) : el('div', {}, 'No product in stock was found, so the flow was not tested.')),
+    card('Pages checked', el('p', { class: 'muted' }, 'Load time is for reference. The result is about where each page sends data, not its speed.'),
+      table(['Page', 'Address', 'Load time', 'Result'],
+        r.pages.map(p => [NAMES[p.type], p.url ? el('div', {}, new URL(p.url).pathname, p.note ? el('div', { class: 'why' }, p.note) : null) : 'Not in your sitemap', secs(p.loadMs), result(p.severity, p.reason)]))),
     card('Outside addresses your store talks to', r.domains.length ? table(['Address', 'Seen on', 'Customer data sent', 'Result'],
       r.domains.map(d => [d.host, d.pages.map(p => NAMES[p]).join(', '), d.data.join(', ') || (['google', 'facebook'].includes(d.kind) ? 'Not inspected (trusted)' : 'None seen'), tag(d.severity)])) : el('div', {}, 'None.')),
     r.pixels.length ? card('Google and Facebook IDs found', el('p', { class: 'muted' }, 'Confirm that each one is yours.'), el('ul', {}, ...r.pixels.map(p => el('li', {}, p)))) : ''

@@ -6,6 +6,9 @@ const locs = xml => [...xml.matchAll(/<(url|sitemap)>([\s\S]*?)<\/\1>/g)].map(m 
 
 const BORING = /contact|about|faq|polic|privacy|terms|refund|shipping|return|track|size|wishlist|compare|search|data-sharing|accessib/i;
 const PROMO = /sale|landing|promo|offer|deal|campaign|bfcm|black-?friday|holiday|launch|lp-/i;
+// When a store has only standard pages, check one of these instead. Contact pages usually have a form, which the email test needs.
+const FALLBACK = [/contact/i, /about/i, /faq/i];
+const NEVER = /data-sharing|polic|privacy|terms|refund/i;
 
 /** get(url) -> {status, text} */
 export async function pickPages(origin, get) {
@@ -19,7 +22,8 @@ export async function pickPages(origin, get) {
     const r = await get(m);
     return r.status === 200 ? locs(r.text) : [];
   };
-  const [products, collections, pages, blogs] = [await read('products'), await read('collections'), await read('pages'), await read('blogs')];
+  // Shopify lists blog posts in sitemap_articles_*; sitemap_blogs_* holds only the blog index pages.
+  const [products, collections, pages, blogs] = [await read('products'), await read('collections'), await read('pages'), [...await read('articles'), ...await read('blogs')]];
   const path = u => new URL(u).pathname;
   const newest = list => [...list].sort((a, b) => b.lastmod.localeCompare(a.lastmod));
 
@@ -30,10 +34,16 @@ export async function pickPages(origin, get) {
   }
   const cols = collections.filter(x => path(x.loc).startsWith('/collections/'));
   const collection = (cols.find(x => !/\/(all|frontpage)$/.test(path(x.loc))) || cols[0])?.loc;
-  const cms = newest(pages.filter(x => path(x.loc).startsWith('/pages/') && !BORING.test(path(x.loc))));
-  const landing = (cms.find(x => PROMO.test(path(x.loc))) || cms[0])?.loc;
+  const all = newest(pages.filter(x => path(x.loc).startsWith('/pages/')));
+  const cms = all.filter(x => !BORING.test(path(x.loc)));
+  let landing = (cms.find(x => PROMO.test(path(x.loc))) || cms[0])?.loc, landingNote = null;
+  if (!landing) {
+    const rest = all.filter(x => !NEVER.test(path(x.loc)));
+    landing = FALLBACK.map(re => rest.find(x => re.test(path(x.loc)))).find(Boolean)?.loc || rest[0]?.loc;
+    if (landing) landingNote = 'No landing page in your sitemap, so we checked this page instead.';
+  }
   const post = newest(blogs.filter(x => /^\/blogs\/[^/]+\/[^/]+/.test(path(x.loc)) && !path(x.loc).includes('/tagged/')))[0]?.loc;
 
-  return [['home', origin + '/'], ['collection', collection], ['product', product], ['landing', landing], ['blog_post', post]]
-    .map(([type, url]) => ({ type, url: url || null }));
+  return [['home', origin + '/'], ['collection', collection], ['product', product], ['landing', landing, landingNote], ['blog_post', post]]
+    .map(([type, url, note]) => ({ type, url: url || null, ...(url && note ? { note } : {}) }));
 }

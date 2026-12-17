@@ -2,7 +2,8 @@
 import http from 'node:http';
 
 export const log = [];
-export async function startStore({ hijack = true } = {}) {
+// popup: the Add to cart button opens a pop-up instead of adding, like bundle apps do.
+export async function startStore({ hijack = true, popup = false } = {}) {
   let port, items = 0;
   const server = http.createServer((req, res) => {
     let body = '';
@@ -25,13 +26,14 @@ export async function startStore({ hijack = true } = {}) {
       if (p === '/sitemap_collections_1.xml') return xml(['/collections/all', '/collections/best']);
       if (p === '/sitemap_pages_1.xml') return xml(['/pages/contact', '/pages/holiday-sale']);
       if (p === '/sitemap_blogs_1.xml') return xml(['/blogs/news', '/blogs/news/guide']);
-      if (p === '/products/ring.js') return send('{"available":true}', 'application/json');
+      if (p === '/products/ring.js') return send('{"available":true,"variants":[{"id":7,"available":true}]}', 'application/json');
+      if (p === '/cart/add.js' && req.method === 'POST' && JSON.parse(body).items?.[0]?.id === 7) { items = 1; return send('{}', 'application/json'); }
       if (p === '/cart.js') return send(JSON.stringify({ token: 'tok123abc?key=x', item_count: items }), 'application/json');
       if (p === '/cart/add') { items = 1; return send('', 'text/html', 302, { location: '/cart' }); }
       if (p === '/cart') return html('<form action="/go" method="get"><button name="checkout">Check out</button></form>');
       if (p === '/go') return send('', 'text/html', 302, { location: '/checkouts/abc' });
       if (p === '/checkouts/abc') return send('<h1>Checkout</h1>');
-      if (p === '/products/ring') return html(`<form action="/cart/add" method="post"><button type="submit" name="add">Add to cart</button></form>
+      if (p === '/products/ring') return html(`<form action="/cart/add" method="post"><button type="submit" name="add"${popup ? ' onclick="event.preventDefault()"' : ''}>Add to cart</button></form>
         <div class="shopify-payment-button"><button class="shopify-payment-button__button--unbranded" id="buy">Buy it now</button></div>
         <script>buy.onclick = () => location.href = '${hijack ? `${evil}/pay` : '/checkouts/abc'}'</script>`);
       if (p === '/') return html('<input type="email" placeholder="Newsletter">');

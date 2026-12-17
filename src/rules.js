@@ -3,9 +3,9 @@ import crypto from 'node:crypto';
 
 const under = (host, list) => list.some(d => host === d || host.endsWith('.' + d));
 
-const PLATFORM = ['myshopify.com', 'shopify.com', 'shopifycdn.com', 'shopifycdn.net', 'shopifysvc.com', 'shopifyapps.com', 'shop.app', 'shopifyassets.com', 'paypal.com', 'paypalobjects.com'];
+const PLATFORM = ['myshopify.com', 'shopify.com', 'shopifycdn.com', 'shopifycdn.net', 'shopifysvc.com', 'shopifyapps.com', 'shop.app', 'shopifyassets.com', 'shopifyinc.com', 'paypal.com', 'paypalobjects.com'];
 // Exact hosts where a wildcard would be unsafe (e.g. script.google.com can collect data).
-const GOOGLE_EXACT = ['www.google.com', 'google.com', 'analytics.google.com', 'fonts.googleapis.com', 'ajax.googleapis.com', 'maps.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com'];
+const GOOGLE_EXACT = ['www.google.com', 'google.com', 'analytics.google.com', 'fonts.googleapis.com', 'ajax.googleapis.com', 'maps.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com', 'www.merchant-center-analytics.goog'];
 const GOOGLE = ['google-analytics.com', 'googletagmanager.com', 'googleadservices.com', 'googlesyndication.com', 'doubleclick.net'];
 const FACEBOOK = ['facebook.com', 'facebook.net'];
 

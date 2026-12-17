@@ -4,11 +4,12 @@ import { scan, normalizeDomain } from '../src/scanner.js';
 import { publicAddress, startProxy } from '../src/proxy.js';
 import { classify, dataLabels } from '../src/rules.js';
 import { createApp } from '../src/server.js';
+import { pickPages } from '../src/pages.js';
 import { startStore, log } from './fixture.js';
 
 const resolve = async h => { if (h.endsWith('.test')) return '127.0.0.1'; throw new Error('no network in tests'); };
-const run = async hijack => {
-  const store = await startStore({ hijack });
+const run = async (hijack, extra = {}) => {
+  const store = await startStore({ hijack, ...extra });
   try { return await scan('shop.test', { scheme: 'http', port: store.port, resolve }); } finally { store.close(); }
 };
 
@@ -51,6 +52,31 @@ test('finds the hijack and the data leak, stops at checkout', async () => {
 test('clean store is reported fine', async () => {
   const r = await run(false);
   assert.equal(r.verdict, 'ok', JSON.stringify(r, null, 1));
+});
+
+test('adds through the cart API when the button opens a pop-up', async () => {
+  const r = await run(false, { popup: true });
+  const step = Object.fromEntries(r.steps.map(s => [s.step, s]));
+  assert.equal(step.add_to_cart.status, 'passed', JSON.stringify(step.add_to_cart));
+  assert.match(step.add_to_cart.reason, /through Shopify's cart/);
+  assert.equal(step.checkout.severity, 'ok', JSON.stringify(step.checkout));
+  assert.ok(r.pages.every(p => !p.url || p.reason), 'every checked page has a reason');
+});
+
+test('reads blog posts from the articles sitemap and falls back to a standard page', async () => {
+  const o = 'https://s.com';
+  const urlset = paths => ({ status: 200, text: `<urlset>${paths.map(p => `<url><loc>${o}${p}</loc></url>`).join('')}</urlset>` });
+  const files = {
+    '/sitemap.xml': { status: 200, text: `<sitemapindex>${['pages_1.xml?from=1&amp;to=2', 'blogs_1.xml', 'articles_1.xml'].map(k => `<sitemap><loc>${o}/sitemap_${k}</loc></sitemap>`).join('')}</sitemapindex>` },
+    '/sitemap_pages_1.xml': urlset(['/pages/data-sharing-opt-out', '/pages/faqs', '/pages/about-us', '/pages/contact']),
+    '/sitemap_blogs_1.xml': urlset(['/blogs/news']),
+    '/sitemap_articles_1.xml': urlset(['/blogs/news/first-post'])
+  };
+  const pages = await pickPages(o, async u => files[new URL(u).pathname] || { status: 404, text: '' });
+  const by = Object.fromEntries(pages.map(p => [p.type, p]));
+  assert.equal(by.blog_post.url, o + '/blogs/news/first-post');
+  assert.equal(by.landing.url, o + '/pages/contact');
+  assert.ok(by.landing.note);
 });
 
 test('server rejects a wrong access code', async () => {

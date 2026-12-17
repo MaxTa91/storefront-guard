@@ -98,37 +98,77 @@ export async function scan(domain, opts = {}, progress = () => {}) {
     const steps = [];
     const product = pages.find(p => p.type === 'product')?.url;
     function isAllowed(h) { return ['store', 'platform'].includes(classify(h, storeHosts, opts.badDomains)); }
+    // An action may return a note (e.g. a fallback was used) or throw StepError with a reason for the visitor.
     const step = async (name, label, action) => {
       progress(`Testing: ${label}`);
       where = name;
       const mark = requests.length;
-      const t = Date.now();
-      let status = 'passed', ms;
-      try { await action(); ms = Date.now() - t; } catch { status = 'blocked'; ms = null; }
+      let t = Date.now();
+      paused = 0;
+      // The clock can restart once the step's own page has loaded, so only the shopper's action is timed.
+      const startClock = () => { t = Date.now(); paused = 0; };
+      let status = 'passed', ms, note = null, reason = null;
+      // Our own fixed waits are not the store's time. With a fallback the time says nothing about the store, so none is shown.
+      try { note = await action(startClock) || null; ms = note ? null : Date.now() - t - paused; } catch (e) {
+        status = 'blocked'; ms = null;
+        reason = e instanceof StepError ? e.message : 'The page did not respond in time.';
+      }
       await page.waitForTimeout(1500);
+      const mine = requests.slice(mark);
+      if (status === 'blocked' && mine.some(r => BOT_CHECK.test(hostOf(r.url)))) reason = 'A bot check stopped our visit. We do not try to get around it.';
       // A full-page navigation to a foreign host counts even if it later bounced back.
-      const away = requests.slice(mark).find(r => r.nav && !isAllowed(hostOf(r.url)));
+      const away = mine.find(r => r.nav && !isAllowed(hostOf(r.url)));
       const finalHost = safe(() => hostOf(page.url())) || '';
       const redirectedTo = away ? hostOf(away.url) : (finalHost && !isAllowed(finalHost) ? finalHost : null);
-      steps.push({ step: name, label, ms: redirectedTo ? Date.now() - t - 1500 : ms, redirectedTo, status: redirectedTo ? 'failed' : status });
+      steps.push({ step: name, label, ms: redirectedTo ? Date.now() - t - 1500 - paused : ms, redirectedTo, status: redirectedTo ? 'failed' : status, note, reason });
     };
     const settle = () => page.waitForLoadState('load', { timeout: 15_000 }).catch(() => {});
+    let paused = 0;
+    const pause = async ms => { paused += ms; await page.waitForTimeout(ms); };
+    const open = async url => { await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 }); await pause(2500); };
+    const cartCount = () => page.request.get(origin + '/cart.js').then(r => r.json()).catch(() => null);
 
     if (product) {
-      await step('add_to_cart', 'Add to cart', async () => {
-        await page.goto(product, { waitUntil: 'load' });
-        await page.locator(ADD).locator('visible=true').first().click();
-        await page.waitForTimeout(2000);
-        const cart = await page.request.get(origin + '/cart.js').then(r => r.json()).catch(() => null);
+      // page.request is not seen by the route rules above, so it only calls the store itself.
+      await step('add_to_cart', 'Add to cart', async startClock => {
+        await open(product);
+        const button = page.locator(ADD).locator('visible=true').first();
+        let why = null;
+        if (await button.count()) {
+          startClock();
+          await button.click();
+          await pause(2500);
+          if (!isAllowed(hostOf(page.url()))) return;
+          if (!(await cartCount())?.item_count) why = 'The Add to cart button did not add the item (it may open a pop-up or be changed by an app)';
+        } else why = 'We did not find a standard Add to cart button';
+        if (why) {
+          // Fallback: add the first available variant through Shopify's own cart API, so cart and checkout can still be tested.
+          const prod = await page.request.get(product.split('?')[0] + '.js').then(r => r.json()).catch(() => null);
+          const variant = prod?.variants?.find(v => v.available);
+          if (variant) await page.request.post(origin + '/cart/add.js', { data: { items: [{ id: variant.id, quantity: 1 }] } }).catch(() => null);
+        }
+        const cart = await cartCount();
         if (cart?.token) secrets.push({ label: 'cart token', value: cart.token.split('?')[0] });
-        // page.request is not seen by the route rules above, so it only calls the store itself.
-        if (cart && !cart.item_count && isAllowed(hostOf(page.url()))) throw new Error('nothing added');
+        if (cart && !cart.item_count) throw new StepError(`${why || 'The item did not reach the cart'}, and adding it through Shopify's cart also failed.`);
+        if (why) return `${why}, so we added it through Shopify's cart instead.`;
       });
-      await step('cart', 'Open cart page', async () => { await page.goto(origin + '/cart', { waitUntil: 'load' }); });
+      await step('cart', 'Open cart page', async () => { await open(origin + '/cart'); });
       await step('checkout', 'Go to checkout', async () => {
-        await Promise.all([page.waitForURL(u => u.pathname !== '/cart', { timeout: 20_000 }), page.locator(CHECKOUT).locator('visible=true').first().click()]);
+        const button = page.locator(CHECKOUT).locator('visible=true').first();
+        let note;
+        if (await button.count()) {
+          await Promise.all([page.waitForURL(u => u.pathname !== '/cart', { timeout: 20_000 }), button.click()]).catch(() => {
+            throw new StepError('The checkout button did not open a new page.');
+          });
+        } else {
+          if (!(await cartCount())?.item_count) throw new StepError('The cart was empty, so there was no checkout button.');
+          // Shopify sends /checkout to the checkout of the current cart.
+          await page.goto(origin + '/checkout', { waitUntil: 'commit', timeout: 20_000 });
+          note = 'We did not find a checkout button on the cart page, so we opened /checkout directly.';
+        }
         await settle();
-        if (isAllowed(hostOf(page.url())) && !/checkout/i.test(page.url())) throw new Error('no checkout');
+        if (isAllowed(hostOf(page.url())) && !/checkout/i.test(page.url())) throw new StepError('We did not reach the checkout page.');
+        return note;
       });
       where = 'setup';
       await page.goto(product, { waitUntil: 'load' }).catch(() => {});
@@ -151,6 +191,10 @@ export async function scan(domain, opts = {}, progress = () => {}) {
 }
 
 const safe = f => { try { return f(); } catch { return ''; } };
+class StepError extends Error {}
+const BOT_CHECK = /(^|\.)(challenges\.cloudflare\.com|hcaptcha\.com|recaptcha\.net)$/;
+const short = h => h.length > 34 ? h.slice(0, 31) + '…' : h;
+const andMore = list => list.slice(0, 2).map(short).join(', ') + (list.length > 2 ? ` and ${list.length - 2} more` : '');
 
 function report({ domain, origin, pages, steps, requests, secrets, storeHosts, pixels, bad }) {
   const domains = new Map();
@@ -171,9 +215,22 @@ function report({ domain, origin, pages, steps, requests, secrets, storeHosts, p
     severity: d.kind === 'bad' || d.data.size ? 'high' : d.kind === 'unknown' ? 'check' : 'ok'
   })).sort((a, b) => rank(b.severity) - rank(a.severity) || a.host.localeCompare(b.host));
 
-  for (const p of pages) p.severity = p.redirectedTo || list.some(d => d.severity === 'high' && d.pages.includes(p.type)) ? 'high'
-    : p.status !== 'checked' ? 'unknown' : list.some(d => d.severity === 'check' && d.pages.includes(p.type)) ? 'check' : 'ok';
-  for (const s of steps) s.severity = s.redirectedTo ? 'high' : s.status === 'blocked' ? 'unknown' : s.ms > 5000 ? 'slow' : 'ok';
+  // Each result carries a plain reason, so a rating is never mistaken for a speed score.
+  for (const p of pages) {
+    const high = list.filter(d => d.severity === 'high' && d.pages.includes(p.type));
+    const check = list.filter(d => d.severity === 'check' && d.pages.includes(p.type));
+    p.severity = p.redirectedTo || high.length ? 'high' : p.status !== 'checked' ? 'unknown' : check.length ? 'check' : 'ok';
+    p.reason = p.redirectedTo ? `Sent visitors to ${p.redirectedTo}`
+      : high.length ? `Sends ${high[0].data.join(', ') || 'data'} to ${short(high[0].host)}${high.length > 1 ? ` and ${high.length - 1} more` : ''}`
+      : p.status === 'not_found' ? null : p.status !== 'checked' ? 'The page did not load'
+      : check.length ? `Talks to ${check.length} address${check.length > 1 ? 'es' : ''} we do not know: ${andMore(check.map(d => d.host))}`
+      : 'Only your store, Shopify and trusted services';
+  }
+  for (const s of steps) {
+    s.severity = s.redirectedTo ? 'high' : s.status === 'blocked' ? 'unknown' : s.ms > 5000 ? 'slow' : 'ok';
+    s.reason = s.redirectedTo ? `Left your store for ${s.redirectedTo}` : s.reason || s.note
+      || (s.severity === 'slow' ? 'Took more than 5 seconds' : 'Stayed on your store');
+  }
 
   const all = [...steps, ...list, ...pages];
   const complete = pages.some(p => p.status === 'checked') && steps.some(s => s.step === 'checkout' && s.status !== 'blocked') && !pages.some(p => p.status === 'blocked');
