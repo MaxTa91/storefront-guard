@@ -79,6 +79,10 @@ test('reads blog posts from the articles sitemap and falls back to a standard pa
   assert.ok(by.landing.note);
 });
 
+test('a protection app that blocks the visit is reported as blocked, not as not-Shopify', async () => {
+  await assert.rejects(run(false, { guard: true }), /blocked our automated visit with Securify/);
+});
+
 test('server rejects a wrong access code', async () => {
   const app = createApp({ codes: ['abc'], runScan: async () => ({}) });
   const server = app.listen(0);

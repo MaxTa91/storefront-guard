@@ -61,7 +61,15 @@ export async function scan(domain, opts = {}, progress = () => {}) {
     if (new URL(page.url()).pathname.startsWith('/password')) throw new Error('This store is password protected, so it cannot be scanned.');
     const origin = new URL(page.url()).origin;
     const html = await page.content();
-    if (!/cdn\.shopify\.com|Shopify\.theme|\/cdn\/shop\//.test(html)) throw new Error('This does not look like a Shopify store, or it blocked our visit.');
+    // The server's own answer, before scripts on the page could replace it.
+    const raw = (await home.text().catch(() => '')) || '';
+    const shopify = re => re.test(html) || re.test(raw);
+    const blocked = BLOCKED_STATUS.includes(home.status()) || BLOCKED_TITLE.test(await page.title().catch(() => ''));
+    if (blocked) {
+      const app = PROTECTION_APPS.find(([, re]) => re.test(html))?.[0];
+      throw new Error(`This store blocked our automated visit${app ? ` with ${app}` : ''}, so it cannot be scanned. The store owner can allow our scanner in their bot protection settings.`);
+    }
+    if (!shopify(SHOPIFY_MARK)) throw new Error('This does not look like a Shopify store.');
     storeHosts = [...new Set([...storeHosts, hostOf(origin).replace(/^www\./, '')])];
 
     progress('Choosing pages from your sitemap');
@@ -192,6 +200,11 @@ export async function scan(domain, opts = {}, progress = () => {}) {
 
 const safe = f => { try { return f(); } catch { return ''; } };
 class StepError extends Error {}
+const SHOPIFY_MARK = /cdn\.shopify\.com|Shopify\.theme|\/cdn\/shop\//;
+const BLOCKED_STATUS = [401, 403, 429, 503];
+const BLOCKED_TITLE = /access denied|attention required|just a moment|forbidden|request blocked|are you a robot/i;
+// Named in the message when found, so the owner knows where to look.
+const PROTECTION_APPS = [['Securify', /securify/i], ['Cloudflare', /cf-chl|challenges\.cloudflare\.com/i]];
 const BOT_CHECK = /(^|\.)(challenges\.cloudflare\.com|hcaptcha\.com|recaptcha\.net)$/;
 const short = h => h.length > 34 ? h.slice(0, 31) + '…' : h;
 const andMore = list => list.slice(0, 2).map(short).join(', ') + (list.length > 2 ? ` and ${list.length - 2} more` : '');

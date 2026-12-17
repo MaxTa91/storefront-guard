@@ -2,8 +2,9 @@
 import http from 'node:http';
 
 export const log = [];
+// guard: a protection app replaces the page with Access Denied after it loads.
 // popup: the Add to cart button opens a pop-up instead of adding, like bundle apps do.
-export async function startStore({ hijack = true, popup = false } = {}) {
+export async function startStore({ hijack = true, popup = false, guard = false } = {}) {
   let port, items = 0;
   const server = http.createServer((req, res) => {
     let body = '';
@@ -36,6 +37,7 @@ export async function startStore({ hijack = true, popup = false } = {}) {
       if (p === '/products/ring') return html(`<form action="/cart/add" method="post"><button type="submit" name="add"${popup ? ' onclick="event.preventDefault()"' : ''}>Add to cart</button></form>
         <div class="shopify-payment-button"><button class="shopify-payment-button__button--unbranded" id="buy">Buy it now</button></div>
         <script>buy.onclick = () => location.href = '${hijack ? `${evil}/pay` : '/checkouts/abc'}'</script>`);
+      if (p === '/' && guard) return html('<script>document.documentElement.setAttribute("data-securify-visit-id", "1"); document.documentElement.innerHTML = "<head><title>Access Denied</title></head><body>Access Denied</body>"</script>');
       if (p === '/') return html('<input type="email" placeholder="Newsletter">');
       return html(p);
     });
