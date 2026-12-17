@@ -4,6 +4,8 @@
   // Same image as the Dockerfile: Node plus Playwright's Chromium and its system libraries.
   "image": "mcr.microsoft.com/playwright:v1.63.0-noble",
   "remoteUser": "pwuser",
+  // Lets `gh codespace ssh` read the server log.
+  "features": { "ghcr.io/devcontainers/features/sshd:1": {} },
   "containerEnv": {
     // production makes the server refuse to start without ACCESS_CODES, so a public link is never open to everyone.
     "NODE_ENV": "production",
@@ -14,8 +16,8 @@
     "ACCESS_CODES": { "description": "Codes for invited customers, comma separated" }
   },
   "postCreateCommand": "npm ci",
-  // setsid keeps the server running after the start command ends. Logs: /tmp/storefront-guard.log
-  "postStartCommand": "setsid nohup npm start > /tmp/storefront-guard.log 2>&1 &",
+  // Runs detached so it outlives the start command. Logs: /tmp/storefront-guard.log
+  "postStartCommand": "nohup bash -c 'npm start > /tmp/storefront-guard.log 2>&1' > /dev/null 2>&1 &",
   "forwardPorts": [3000],
   "portsAttributes": { "3000": { "label": "Storefront Guard", "onAutoForward": "silent" } }
 }
