@@ -30,6 +30,22 @@ npm test           # dùng shop giả lập, không cần mạng
 
 Khi chạy local, nếu không đặt `ACCESS_CODES` thì không cần mã.
 
+Máy macOS 13 không cài được Chromium của Playwright: dùng Chrome có sẵn với `BROWSER_CHANNEL=chrome npm start`.
+
+## Bản demo tạm trên GitHub Codespaces
+
+Chạy trên domain `*.app.github.dev`, không cần VPS. Cấu hình nằm ở `.devcontainer/devcontainer.json`.
+
+```bash
+gh auth refresh -h github.com -s codespace     # một lần, để gh được tạo codespace
+gh secret set ACCESS_CODES --app codespaces --repo MaxTa91/storefront-guard
+gh codespace create --repo MaxTa91/storefront-guard --branch main --machine basicLinux32gb
+gh codespace ports visibility 3000:public -c <tên codespace>
+gh codespace ports -c <tên codespace>          # link public của port 3000
+```
+
+Server tự chạy khi codespace khởi động (log ở `/tmp/storefront-guard.log`) và không chạy nếu thiếu `ACCESS_CODES`. Codespace tự dừng khi không có ai dùng (mặc định 30 phút, chỉnh tối đa 4 giờ trong GitHub Settings → Codespaces), lúc đó link ngừng hoạt động. Mở lại bằng `gh codespace ssh -c <tên>` hoặc trên github.com/codespaces. Giờ chạy trừ vào quota Codespaces của tài khoản.
+
 ## Đưa lên domain
 
 Cần một VPS có Docker (đề xuất tối thiểu 2 vCPU, 4 GB RAM).
