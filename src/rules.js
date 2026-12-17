@@ -4,9 +4,14 @@ import crypto from 'node:crypto';
 const under = (host, list) => list.some(d => host === d || host.endsWith('.' + d));
 
 const PLATFORM = ['myshopify.com', 'shopify.com', 'shopifycdn.com', 'shopifycdn.net', 'shopifysvc.com', 'shopifyapps.com', 'shop.app', 'shopifyassets.com', 'shopifyinc.com', 'paypal.com', 'paypalobjects.com'];
-// Exact hosts where a wildcard would be unsafe (e.g. script.google.com can collect data).
-const GOOGLE_EXACT = ['www.google.com', 'google.com', 'analytics.google.com', 'fonts.googleapis.com', 'ajax.googleapis.com', 'maps.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com', 'www.merchant-center-analytics.goog'];
-const GOOGLE = ['google-analytics.com', 'googletagmanager.com', 'googleadservices.com', 'googlesyndication.com', 'doubleclick.net'];
+// Anyone can publish a data collector on these google.com hosts, so they stay unknown.
+const GOOGLE_USER_CONTENT = ['script.google.com', 'docs.google.com', 'drive.google.com', 'sites.google.com'];
+const TIKTOK = ['tiktok.com'];
+const HCAPTCHA = ['hcaptcha.com'];
+const YOUTUBE = ['youtube.com', 'youtube-nocookie.com', 'youtu.be', 'ytimg.com'];
+// Exact hosts where a wildcard would be unsafe (anyone can host files under googleapis.com).
+const GOOGLE_EXACT = ['fonts.googleapis.com', 'ajax.googleapis.com', 'maps.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com', 'www.merchant-center-analytics.goog'];
+const GOOGLE = ['google.com', 'google-analytics.com', 'googletagmanager.com', 'googleadservices.com', 'googlesyndication.com', 'doubleclick.net'];
 const FACEBOOK = ['facebook.com', 'facebook.net'];
 
 export function classify(host, storeHosts, bad = []) {
@@ -14,6 +19,10 @@ export function classify(host, storeHosts, bad = []) {
   if (under(host, bad)) return 'bad';
   if (under(host, storeHosts)) return 'store';
   if (under(host, PLATFORM)) return 'platform';
+  if (under(host, GOOGLE_USER_CONTENT)) return 'unknown';
+  if (under(host, TIKTOK)) return 'tiktok';
+  if (under(host, HCAPTCHA)) return 'hcaptcha';
+  if (under(host, YOUTUBE)) return 'youtube';
   if (GOOGLE_EXACT.includes(host) || /^www\.google\.(com?\.)?[a-z]{2}$/.test(host) || under(host, GOOGLE)) return 'google';
   if (under(host, FACEBOOK)) return 'facebook';
   return 'unknown';
@@ -25,6 +34,7 @@ export function isAnalyticsHit(url) {
   const u = new URL(url);
   return under(u.hostname, ['google-analytics.com', 'analytics.google.com', 'doubleclick.net', 'monorail-edge.shopifysvc.com'])
     || (under(u.hostname, ['facebook.com']) && u.pathname.startsWith('/tr'))
+    || (under(u.hostname, ['analytics.tiktok.com']) && u.pathname.startsWith('/api/'))
     || /\/\.well-known\/shopify\/monorail|\/api\/collect/.test(u.pathname);
 }
 
@@ -32,6 +42,7 @@ export function pixelId(url) {
   const u = new URL(url);
   if (under(u.hostname, ['facebook.com']) && u.pathname.startsWith('/tr')) return u.searchParams.get('id') && `Facebook ${u.searchParams.get('id')}`;
   if (under(u.hostname, ['google-analytics.com', 'analytics.google.com'])) return u.searchParams.get('tid') && `Google ${u.searchParams.get('tid')}`;
+  if (under(u.hostname, ['analytics.tiktok.com'])) return u.searchParams.get('sdkid') && `TikTok ${u.searchParams.get('sdkid')}`;
   return null;
 }
 

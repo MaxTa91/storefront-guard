@@ -14,7 +14,7 @@ Khách nhập domain Shopify, hệ thống đọc sitemap, chọn trang và qué
 | --- | --- |
 | High risk | Luồng mua bị chuyển sang domain lạ, hoặc domain lạ nhận email, phone, cart token, thông tin đơn, thẻ, dữ liệu cá nhân |
 | Check this | Request tới domain lạ, chưa thấy dữ liệu nhạy cảm |
-| Looks fine | Chỉ domain của store, Shopify, PayPal, Google, Facebook |
+| Looks fine | Chỉ domain của store, Shopify, PayPal, Google, Facebook, TikTok, YouTube, hCaptcha (riêng `script.`, `docs.`, `drive.`, `sites.google.com` vẫn bị coi là domain lạ) |
 | Scan incomplete | Có bước không kiểm tra được. Không bao giờ báo "fine" trong trường hợp này |
 
 Luật nằm ở `src/rules.js`. Request analytics được ghi lại rồi chặn để không làm bẩn số liệu của shop.

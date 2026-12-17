@@ -31,8 +31,8 @@ function render(r) {
       table(['Page', 'Address', 'Load time', 'Result'],
         r.pages.map(p => [NAMES[p.type], p.url ? el('div', {}, new URL(p.url).pathname, p.note ? el('div', { class: 'why' }, p.note) : null) : 'Not in your sitemap', secs(p.loadMs), result(p.severity, p.reason)]))),
     card('Outside addresses your store talks to', r.domains.length ? table(['Address', 'Seen on', 'Customer data sent', 'Result'],
-      r.domains.map(d => [d.host, d.pages.map(p => NAMES[p]).join(', '), d.data.join(', ') || (['google', 'facebook'].includes(d.kind) ? 'Not inspected (trusted)' : 'None seen'), tag(d.severity)])) : el('div', {}, 'None.')),
-    r.pixels.length ? card('Google and Facebook IDs found', el('p', { class: 'muted' }, 'Confirm that each one is yours.'), el('ul', {}, ...r.pixels.map(p => el('li', {}, p)))) : ''
+      r.domains.map(d => [d.host, d.pages.map(p => NAMES[p]).join(', '), d.data.join(', ') || (['google', 'facebook', 'tiktok', 'hcaptcha', 'youtube'].includes(d.kind) ? 'Not inspected (trusted)' : 'None seen'), tag(d.severity)])) : el('div', {}, 'None.')),
+    r.pixels.length ? card('Google, Facebook and TikTok pixel IDs found', el('p', { class: 'muted' }, 'Confirm that each one is yours.'), el('ul', {}, ...r.pixels.map(p => el('li', {}, p)))) : ''
   );
 }
 

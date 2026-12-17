@@ -26,6 +26,9 @@ test('input and address guards', async () => {
 });
 
 test('domain rules', () => {
+  for (const h of ['google.com', 'www.google.com', 'apis.google.com', 'analytics.tiktok.com', 'newassets.hcaptcha.com', 'www.youtube.com', 'i.ytimg.com'])
+    assert.notEqual(classify(h, ['shop.com']), 'unknown', h);
+  for (const h of ['eviltiktok.com', 'tiktok.com.evil.io', 'docs.google.com']) assert.equal(classify(h, ['shop.com']), 'unknown', h);
   assert.equal(classify('script.google.com', ['shop.com']), 'unknown');
   assert.equal(classify('google.evil.com', ['shop.com']), 'unknown');
   assert.equal(classify('cdn.shop.com', ['shop.com']), 'store');
