@@ -16,8 +16,8 @@
     "ACCESS_CODES": { "description": "Codes for invited customers, comma separated" }
   },
   "postCreateCommand": "npm ci",
-  // Runs detached so it outlives the start command. Logs: /tmp/storefront-guard.log
-  "postStartCommand": "nohup bash -c 'npm start > /tmp/storefront-guard.log 2>&1' > /dev/null 2>&1 &",
+  // Starts the server in its own session; run it again to restart. Logs: /tmp/storefront-guard.log
+  "postStartCommand": "bash .devcontainer/start.sh",
   "forwardPorts": [3000],
   "portsAttributes": { "3000": { "label": "Storefront Guard", "onAutoForward": "silent" } }
 }

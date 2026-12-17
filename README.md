@@ -44,7 +44,7 @@ gh codespace ports visibility 3000:public -c <tên codespace>
 gh codespace ports -c <tên codespace>          # link public của port 3000
 ```
 
-Server tự chạy khi codespace khởi động (log ở `/tmp/storefront-guard.log`) và không chạy nếu thiếu `ACCESS_CODES`. Codespace tự dừng khi không có ai dùng (mặc định 30 phút, chỉnh tối đa 4 giờ trong GitHub Settings → Codespaces), lúc đó link ngừng hoạt động. Mở lại bằng `gh codespace ssh -c <tên>` hoặc trên github.com/codespaces. Giờ chạy trừ vào quota Codespaces của tài khoản.
+Server tự chạy khi codespace khởi động (log ở `/tmp/storefront-guard.log`; khởi động lại: `gh codespace ssh -c <tên> -- bash /workspaces/storefront-guard/.devcontainer/start.sh`) và không chạy nếu thiếu `ACCESS_CODES`. Codespace tự dừng khi không có ai dùng (mặc định 30 phút, chỉnh tối đa 4 giờ trong GitHub Settings → Codespaces), lúc đó link ngừng hoạt động. Mở lại bằng `gh codespace ssh -c <tên>` hoặc trên github.com/codespaces. Giờ chạy trừ vào quota Codespaces của tài khoản.
 
 ## Đưa lên domain
 
