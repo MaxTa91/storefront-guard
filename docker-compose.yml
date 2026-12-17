@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    shm_size: 1gb
+    environment:
+      ACCESS_CODES: ${ACCESS_CODES:?set ACCESS_CODES in .env}
+      SCANS_PER_HOUR: ${SCANS_PER_HOUR:-6}
+      TRUST_PROXY: "1"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN in .env} --to app:3000
+    volumes: [caddy_data:/data]
+volumes:
+  caddy_data:
